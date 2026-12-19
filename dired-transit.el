@@ -42,16 +42,16 @@
   :prefix "dired-transit-")
 
 (defcustom dired-transit-cp-program nil
-  "GNU cp program, or nil to look for cp and then gcp."
-  :type '(choice (const :tag "Look for cp, then gcp" nil) string))
+  "GNU cp program, or nil to look for cp, gnucp and gcp."
+  :type '(choice (const :tag "Look for cp, gnucp and gcp" nil) string))
 
 (defcustom dired-transit-mv-program nil
-  "GNU mv program, or nil to look for mv and then gmv."
-  :type '(choice (const :tag "Look for mv, then gmv" nil) string))
+  "GNU mv program, or nil to look for mv, gnumv and gmv."
+  :type '(choice (const :tag "Look for mv, gnumv and gmv" nil) string))
 
 (defcustom dired-transit-du-program nil
-  "GNU du program, or nil to look for du and then gdu."
-  :type '(choice (const :tag "Look for du, then gdu" nil) string))
+  "GNU du program, or nil to look for du, gnudu and gdu."
+  :type '(choice (const :tag "Look for du, gnudu and gdu" nil) string))
 
 (defcustom dired-transit-max-jobs 4
   "Most jobs that run at once, or nil for no limit."
@@ -136,10 +136,13 @@ slower than copying them one after another."
                 (search-forward "GNU coreutils" nil t)))))
 
 (defun dired-transit--find-gnu (name)
-  "Return the program NAME, or NAME with a g in front, from GNU coreutils."
+  "Return the first of NAME, gnuNAME and gNAME that is from GNU coreutils.
+Ubuntu installs GNU coreutils with the gnu prefix where Rust ones are
+the default, and Homebrew with the g prefix."
   (if-let* ((cached (assoc name dired-transit--programs)))
       (cdr cached)
-    (let ((found (seq-find #'dired-transit--gnu-p (list name (concat "g" name)))))
+    (let ((found (seq-find #'dired-transit--gnu-p
+                           (mapcar (lambda (prefix) (concat prefix name)) '("" "gnu" "g")))))
       (push (cons name found) dired-transit--programs)
       found)))
 

@@ -120,7 +120,7 @@
               :to-equal '("/opt/cp" "/opt/mv" "/opt/du"))
       (expect 'dired-transit--gnu-p :not :to-have-been-called)))
 
-  (it "takes the first of NAME and gNAME that is GNU, and remembers it"
+  (it "takes the first of NAME, gnuNAME and gNAME that is GNU, and remembers it"
     (let ((dired-transit-mv-program nil)
           (dired-transit--programs nil)
           (asked nil))
@@ -128,15 +128,22 @@
               (lambda (program) (push program asked) (equal program "gmv")))
       (expect (dired-transit--program "mv") :to-equal "gmv")
       (expect (dired-transit--program "mv") :to-equal "gmv")
-      (expect (reverse asked) :to-equal '("mv" "gmv"))))
+      (expect (reverse asked) :to-equal '("mv" "gnumv" "gmv"))))
 
-  (it "remembers that neither is there"
+  (it "finds GNU du under Ubuntu's gnu prefix when du is another du"
+    (let ((dired-transit-du-program nil)
+          (dired-transit--programs nil))
+      (spy-on 'dired-transit--gnu-p :and-call-fake
+              (lambda (program) (member program '("gnudu" "gdu"))))
+      (expect (dired-transit--program "du") :to-equal "gnudu")))
+
+  (it "remembers that none is there"
     (let ((dired-transit-du-program nil)
           (dired-transit--programs nil))
       (spy-on 'dired-transit--gnu-p :and-return-value nil)
       (expect (dired-transit--program "du") :to-be nil)
       (expect (dired-transit--program "du") :to-be nil)
-      (expect 'dired-transit--gnu-p :to-have-been-called-times 2)))
+      (expect 'dired-transit--gnu-p :to-have-been-called-times 3)))
 
   (it "is available only when cp, mv and du are all found"
     (spy-on 'dired-transit--program :and-call-fake (lambda (name) (not (equal name "du"))))

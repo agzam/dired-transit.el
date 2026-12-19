@@ -8,3 +8,4 @@
 - The mode line shows the jobs left and how far they got.
 - =dired-transit-finished-functions= runs with each job that ends, and =dired-transit-summary= says how it ended.
 - Remote files stay with Dired, and so does everything when GNU cp, mv and du are missing.
+- GNU cp, mv and du are found as themselves, with Ubuntu's gnu prefix (gnudu, where Ubuntu 26.04 makes du the Rust one) or with Homebrew's g prefix.
