@@ -275,6 +275,25 @@
     (dired-transit--create-files #'ignore 'make-symbolic-link "Symlink" '("/a") #'identity nil)
     (expect 'message :not :to-have-been-called)))
 
+(defun dired-transit-tests--hook ()
+  "Stand in for a function a user put on a hook.")
+
+(describe "dired-transit--enqueue"
+  (it "creates the job's log buffer without running buffer hooks"
+    (let ((dired-transit--jobs nil)
+          (dired-transit--last-id 0)
+          (dired-create-destination-dirs nil)
+          (buffer-list-update-hook (list #'dired-transit-tests--hook)))
+      (spy-on 'dired-transit-tests--hook)
+      (spy-on 'dired-transit--measure)
+      (spy-on 'message)
+      (unwind-protect
+          (progn
+            (dired-transit--enqueue 'copy '(("/no/such/a" . "/no/such/b")) nil)
+            (expect (length dired-transit--jobs) :to-equal 1)
+            (expect 'dired-transit-tests--hook :not :to-have-been-called))
+        (mapc (lambda (job) (kill-buffer (dired-transit-job-log job))) dired-transit--jobs)))))
+
 ;;;; Scheduling
 
 (describe "dired-transit--runnable"

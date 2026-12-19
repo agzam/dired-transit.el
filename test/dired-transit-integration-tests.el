@@ -9,10 +9,25 @@
 ;;; Code:
 
 (require 'buttercup)
+(require 'test-check)
 (require 'dired-transit)
 
 (defvar dired-transit-it--root nil
   "Directory the current spec works in.")
+
+(defconst dired-transit-it--name-gen
+  (gen/such-that (lambda (name) (not (member name '("." ".."))))
+                 (gen/fmap (lambda (parts) (apply #'concat parts))
+                           (gen/not-empty
+                            (gen/list (gen/elements '("a" " " "\t" "\n" "'" "\"" "$" "-"
+                                                      "\\" "é" "日本" "."))))))
+  "File names with characters that break naive quoting and encoding.")
+
+(defun dired-transit-it--hook ()
+  "Stand in for a function a user put on a hook.")
+
+(defun dired-transit-it--report (_sizes)
+  "Stand in for the function du reports _SIZES to.")
 
 (defun dired-transit-it--dir (name)
   "Return directory NAME under the spec's root, created if missing."
@@ -149,6 +164,17 @@
         (dired-transit-it--do #'dired-transit-copy src (list name) dst)
         (dired-transit-it--settle)
         (expect (dired-transit-it--read (expand-file-name name dst)) :to-equal "odd")))
+
+    (it "copies names that the default process coding cannot encode"
+      (let ((file-name-coding-system nil)
+            (default-file-name-coding-system 'utf-8-unix)
+            (default-process-coding-system '(iso-latin-1-unix . iso-latin-1-unix))
+            (name "日本 é.txt"))
+        (dired-transit-it--file src name "abc")
+        (dired-transit-it--do #'dired-transit-copy src (list name) dst)
+        (dired-transit-it--settle)
+        (expect (dired-transit-it--state (car dired-transit--jobs)) :to-be 'done)
+        (expect (dired-transit-it--read (expand-file-name name dst)) :to-equal "abc")))
 
     (it "copies one file to a new name"
       (dired-transit-it--file src "a.txt" "hello")
@@ -707,6 +733,21 @@
               (expect (dired-transit-job-current-bytes job) :to-equal 100))
           (delete-process process))))
 
+    (it "leaves the rate alone when no time passed since the last sample"
+      (let* ((process (start-process "dired-transit-it" nil "sleep" "30"))
+             (job (dired-transit--job :pairs (list (cons "/a" (expand-file-name "a" dst)))
+                                      :sizes [100] :process process
+                                      :sample (cons 1000.0 0))))
+        (unwind-protect
+            (progn
+              (spy-on 'dired-transit--written :and-return-value 40)
+              (spy-on 'float-time :and-return-value 1000.0)
+              (dired-transit--sample job)
+              (expect (dired-transit-job-current-bytes job) :to-equal 40)
+              (expect (dired-transit-job-rate job) :to-be nil)
+              (expect (dired-transit-job-sample job) :to-equal '(1000.0 . 0)))
+          (delete-process process))))
+
     (it "falls back to the size of the destination when nothing counts writes"
       (let* ((process (start-process "dired-transit-it" nil "sleep" "30"))
              (file (dired-transit-it--file dst "a" "1234567"))
@@ -734,6 +775,40 @@
                                                     (dired-transit-job-dest-bytes job)))))
           (delete-process process)
           (dired-transit--stop-du job)))))
+
+  (describe "du"
+    (it "runs without buffer hooks or exit questions, under the package's name"
+      (let ((file (dired-transit-it--file src "a" "abc"))
+            (before (process-list))
+            (buffer-list-update-hook (list #'dired-transit-it--hook)))
+        (spy-on 'dired-transit-it--hook)
+        (spy-on 'dired-transit-it--report)
+        (dired-transit--du (list file) #'dired-transit-it--report)
+        (let ((started (seq-difference (process-list) before)))
+          (expect (mapcar #'process-type started) :to-have-same-items-as '(real pipe))
+          (expect (seq-remove (lambda (process)
+                                (string-prefix-p "dired-transit-du" (process-name process)))
+                              started)
+                  :to-be nil)
+          (expect (seq-filter #'process-query-on-exit-flag started) :to-be nil))
+        (dired-transit-it--wait (lambda () (spy-calls-any 'dired-transit-it--report)))
+        (expect 'dired-transit-it--report :to-have-been-called-with (list (cons file 3)))
+        (expect 'dired-transit-it--hook :not :to-have-been-called)))
+
+    (it "reads back the size of any file name, whatever processes default to"
+      (let ((file-name-coding-system nil)
+            (default-file-name-coding-system 'utf-8-unix))
+        (tc/checking "du names" (:num-tests 30 :max-size 10)
+            [name dired-transit-it--name-gen
+             coding (gen/elements '(utf-8-unix iso-latin-1-unix undecided-unix))
+             size (gen/choose 0 3000)]
+          (let ((file (dired-transit-it--file src name (make-string size ?x)))
+                (default-process-coding-system (cons coding coding)))
+            (spy-on 'dired-transit-it--report)
+            (dired-transit--du (list file) #'dired-transit-it--report)
+            (dired-transit-it--wait (lambda () (spy-calls-any 'dired-transit-it--report)))
+            (expect 'dired-transit-it--report
+                    :to-have-been-called-with (list (cons file size))))))))
 
   (describe "the queue buffer"
     (it "shows a line for each job, with keys for each action"
@@ -833,5 +908,9 @@
       (dired-transit-it--do #'dired-transit-copy src '("a.txt") dst)
       (expect dired-transit--jobs :to-be nil)
       (expect (dired-transit-it--read (expand-file-name "a.txt" dst)) :to-equal "hello"))))
+
+;; Local Variables:
+;; read-symbol-shorthands: (("gen/" . "test-check-gen-") ("prop/" . "test-check-prop-") ("tc/" . "test-check-"))
+;; End:
 
 ;;; dired-transit-integration-tests.el ends here
