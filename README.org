@@ -1,0 +1,86 @@
+#+title: dired-transit.el
+
+[[https://github.com/agzam/dired-transit.el/actions/workflows/run-tests.yml][https://github.com/agzam/dired-transit.el/actions/workflows/run-tests.yml/badge.svg]]
+
+Copy and move files in Dired without waiting for them. Dired's own copy and rename block Emacs until they finish, and for a large file that takes minutes. dired-transit runs them in the background, in a queue, and shows how far each one got.
+
+A move within one filesystem stays instant, whatever its size: Dired renames the file, as it always did. Copies, and moves to another disk, go to the queue.
+
+* Usage
+
+#+begin_src emacs-lisp
+(dired-transit-mode)
+#+end_src
+
+The mode takes over Dired's =C= and =R=. They ask the same questions as before, then queue the work and give Emacs back. The mode line shows how many jobs are left and how far they got; a click on it opens the queue.
+
+=M-x dired-transit-list= shows the queue, one job per line, with its progress, speed and time left.
+
+| key                 | what it does                                        |
+|---------------------+-----------------------------------------------------|
+| =P=                 | pause the job, or let it go on                      |
+| =k=                 | cancel the job; the files it already copied stay    |
+| =r=                 | run the files that failed or did not run once more  |
+| =d=                 | take the job out of the queue                       |
+| =c=                 | take out every job that ended                       |
+| =M-<up>= =M-<down>= | move the job up or down the queue                   |
+| =RET=               | open the destination in Dired                       |
+| =l=                 | show the commands the job ran and what they printed |
+| =g=                 | redraw the queue                                    |
+
+Jobs that read or write the same filesystem run one after another, because a disk that copies two things at once is slower at both. Jobs on other disks run at the same time.
+
+=dired-transit-copy= and =dired-transit-move= are commands too, for keys of your own. =M-x dired-do-copy= stays Dired's own copy.
+
+Files on remote hosts stay with Dired, for now.
+
+* Installation
+
+It needs Emacs 29.1 or newer and the GNU coreutils =cp=, =mv= and =du=. Linux has them. On macOS, =brew install coreutils= installs them as =gcp=, =gmv= and =gdu=, and dired-transit finds those. Without them, Dired copies and moves as before.
+
+#+begin_src emacs-lisp
+;; Emacs 30 and newer
+(use-package dired-transit
+  :vc (:url "https://github.com/agzam/dired-transit.el" :rev :newest)
+  :config (dired-transit-mode))
+
+;; Emacs 29
+(package-vc-install "https://github.com/agzam/dired-transit.el")
+#+end_src
+
+* Customization
+
+| variable                           | what it holds                                       |
+|------------------------------------+-----------------------------------------------------|
+| =dired-transit-max-jobs=           | the most jobs that run at once, 4 at first          |
+| =dired-transit-jobs-per-device=    | the most running jobs per filesystem, 1 at first    |
+| =dired-transit-update-interval=    | seconds between progress updates, 1 at first        |
+| =dired-transit-finished-functions= | functions called with each job that ends            |
+| =dired-transit-cp-program=         | the cp to run, when the one found is not the right one |
+| =dired-transit-mv-program=         | the same for mv                                     |
+| =dired-transit-du-program=         | the same for du                                     |
+
+A desktop notification for each job that ends:
+
+#+begin_src emacs-lisp
+(add-hook 'dired-transit-finished-functions
+          (lambda (job)
+            (notifications-notify :title "dired-transit"
+                                  :body (dired-transit-summary job))))
+#+end_src
+
+* Development
+
+#+begin_src sh
+make deps        # buttercup, package-lint, test-check, spec, mutante
+make test        # unit tests, and integration tests with real cp and mv
+make test-e2e    # keys typed into Dired buffers in batch Emacs
+make lint        # package-lint
+make checkdoc
+make check-compile
+make mutate DEFUNS='^dired-transit--runnable$'
+#+end_src
+
+* License
+
+GPL-3.0-or-later. See [[file:LICENSE][LICENSE]].

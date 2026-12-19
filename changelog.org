@@ -1,0 +1,10 @@
+#+title: Changelog
+
+* 0.1.0 (unreleased)
+- =dired-transit-mode= queues Dired's copy (=C=) and move (=R=) and runs them in the background with GNU cp and mv.
+- A move within one filesystem stays Dired's instant rename.
+- Jobs that touch one filesystem run one after another, and jobs on other filesystems run beside them: =dired-transit-max-jobs=, =dired-transit-jobs-per-device=.
+- =dired-transit-list= shows the queue with progress, speed and time left; its keys pause, resume, cancel, retry, reorder and remove jobs.
+- The mode line shows the jobs left and how far they got.
+- =dired-transit-finished-functions= runs with each job that ends, and =dired-transit-summary= says how it ended.
+- Remote files stay with Dired, and so does everything when GNU cp, mv and du are missing.
