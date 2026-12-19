@@ -303,17 +303,21 @@
         (expect (buffer-file-name moving) :to-equal target)
         (expect (buffer-modified-p moving) :to-be nil)))
 
-    (it "moves a tree across filesystems and renames its Dired buffer"
+    ;; as Dired's own rename does, through `dired-rename-subdir'; under
+    ;; HOME that leaves `default-directory' as it was (an Emacs bug)
+    (it "moves a tree across filesystems and points its Dired buffer at the new place"
       (setq shm (dired-transit-it--other-fs))
       (assume shm "/dev/shm is not another filesystem here")
       (let* ((tree (dired-transit-it--dir "src/tree"))
-             (inner (progn (dired-transit-it--file tree "x" "x") (dired-noselect tree))))
+             (inner (progn (dired-transit-it--file tree "x" "x") (dired-noselect tree)))
+             (visiting (find-file-noselect (expand-file-name "x" tree))))
         (dired-transit-it--do #'dired-transit-move src '("tree") shm)
         (dired-transit-it--settle)
         (expect (file-exists-p tree) :to-be nil)
         (expect (dired-transit-it--read (expand-file-name "tree/x" shm)) :to-equal "x")
-        (expect (buffer-local-value 'default-directory inner)
-                :to-equal (expand-file-name "tree/" shm))))
+        (expect (caar (buffer-local-value 'dired-subdir-alist inner))
+                :to-equal (expand-file-name "tree/" shm))
+        (expect (buffer-file-name visiting) :to-equal (expand-file-name "tree/x" shm))))
 
     (it "keeps a moved file's mark in the destination listing"
       (setq shm (dired-transit-it--other-fs))
@@ -759,7 +763,7 @@
       (delete-other-windows)
       (dired-transit-visit (dired-transit--job :pairs (list (cons "/a" (expand-file-name "gone" dst)))))
       (expect major-mode :to-be 'dired-mode)
-      (expect default-directory :to-equal dst))
+      (expect (expand-file-name default-directory) :to-equal dst))
 
     (it "shows a job's log"
       (let ((job (dired-transit--job :log (generate-new-buffer " *dired-transit-it-log*"))))
