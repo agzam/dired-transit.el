@@ -151,6 +151,23 @@
     (spy-on 'dired-transit--program :and-return-value "/bin/x")
     (expect (dired-transit--available-p) :to-be-truthy)))
 
+(describe "dired-transit--find-gnu"
+  (it "asks NAME, gnuNAME and gNAME in turn, stops at the first GNU one, and asks once"
+    (tc/checking "find gnu" 200
+        [name dired-transit-tests--name-gen
+         prefixes (gen/list-distinct (gen/elements '("" "gnu" "g")))]
+      (let* ((dired-transit--programs nil)
+             (order (list name (concat "gnu" name) (concat "g" name)))
+             (gnu (mapcar (lambda (prefix) (concat prefix name)) prefixes)))
+        (spy-on 'dired-transit--gnu-p :and-call-fake (lambda (program) (member program gnu)))
+        (let* ((found (dired-transit--find-gnu name))
+               (asked (mapcar #'car (spy-calls-all-args 'dired-transit--gnu-p))))
+          (expect asked :to-equal (seq-take order (if found (1+ (seq-position order found)) 3)))
+          (expect (seq-filter (lambda (program) (member program gnu)) asked)
+                  :to-equal (and found (list found)))
+          (expect (dired-transit--find-gnu name) :to-equal found)
+          (expect (spy-calls-count 'dired-transit--gnu-p) :to-equal (length asked)))))))
+
 (describe "dired-transit--gnu-p"
   (it "tells GNU coreutils from other programs"
     (expect (dired-transit--gnu-p "true") :to-be-truthy)

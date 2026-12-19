@@ -649,6 +649,17 @@
               (dired-transit-it--settle)
               (expect (cons name reverted) :to-equal (cons name (and want (list listing)))))))))
 
+    (it "reverts a wildcard listing of the destination too"
+      (dired-transit-it--file dst "0-old.txt")
+      (dired-transit-it--file src "a.txt")
+      (let ((dired-do-revert-buffer t)
+            (listings (list (dired-noselect dst) (dired-noselect (expand-file-name "*.txt" dst)))))
+        (dired-transit-it--do #'dired-transit-copy src '("a.txt") dst)
+        (spy-on 'revert-buffer)
+        (dired-transit-it--settle)
+        (expect (mapcar #'spy-context-current-buffer (spy-calls-all 'revert-buffer))
+                :to-have-same-items-as listings)))
+
     (it "says how each job ended"
       (dired-transit-it--file src "a" "a")
       (spy-on 'message)
@@ -747,6 +758,19 @@
       (delete-other-windows)
       (dired-transit-list)
       (expect (buffer-name (window-buffer (selected-window))) :to-equal dired-transit--buffer-name))
+
+    (it "keeps point on its job when it shows the queue again"
+      (dolist (name '("a" "b")) (dired-transit-it--file src name))
+      (dolist (name '("a" "b")) (dired-transit-it--do #'dired-transit-copy src (list name) dst))
+      (dired-transit-it--settle)
+      (dired-transit-list)
+      (with-current-buffer dired-transit--buffer-name
+        (goto-char (point-min))
+        (forward-line 1)
+        (expect (dired-transit--job-at-point) :to-be (cadr dired-transit--jobs)))
+      (dired-transit-list)
+      (with-current-buffer dired-transit--buffer-name
+        (expect (dired-transit--job-at-point) :to-be (cadr dired-transit--jobs))))
 
     (it "visits the destination of a job in the selected window, at its file"
       (dired-transit-it--file dst "0-first" "listed before the copy")
