@@ -64,7 +64,7 @@ slower than copying them one after another."
   :type 'natnum)
 
 (defcustom dired-transit-update-interval 1.0
-  "Seconds between progress updates while a job runs."
+  "Seconds between progress updates while a job is running."
   :type 'number)
 
 (defcustom dired-transit-finished-functions nil
@@ -118,7 +118,7 @@ slower than copying them one after another."
   "Number of the last job queued.")
 
 (defvar dired-transit--timer nil
-  "Timer that samples progress while a job runs.")
+  "Timer that samples progress while a job is running.")
 
 (defvar dired-transit--programs nil
   "Alist of (NAME . PROGRAM) for the GNU tools looked up so far.")
@@ -198,7 +198,7 @@ move within one filesystem, which is an instant rename."
 
 (defun dired-transit--create-files (orig file-creator operation fn-list
                                          name-constructor &optional marker-char)
-  "Queue the copies and moves of FN-LIST, and give the rest to ORIG.
+  "Queue what FN-LIST would copy or move, and give the rest to ORIG.
 ORIG is `dired-create-files', and FILE-CREATOR, OPERATION,
 NAME-CONSTRUCTOR and MARKER-CHAR are its arguments."
   (let* ((op (pcase file-creator
@@ -223,7 +223,7 @@ NAME-CONSTRUCTOR and MARKER-CHAR are its arguments."
       (dired-transit--enqueue op queued marker-char))))
 
 (defmacro dired-transit--queueing (&rest body)
-  "Run BODY with `dired-create-files' sending copies and moves to the queue."
+  "Run BODY with `dired-create-files' queueing what it would copy or move."
   (declare (indent 0) (debug t))
   (let ((orig (make-symbol "orig")))
     `(let ((,orig (symbol-function 'dired-create-files)))
@@ -262,7 +262,7 @@ ARG is as in `dired-do-rename'."
            (if (eq op 'copy) "copy" "move") (car pair) (cdr pair))))
 
 (defun dired-transit--recursive-ok-p (from)
-  "Return non-nil when `dired-recursive-copies' lets directory FROM be copied."
+  "Return non-nil if `dired-recursive-copies' permits copying directory FROM."
   (pcase dired-recursive-copies
     ('nil (dired-log "Not copying directory %s: `dired-recursive-copies' is nil\n" from)
           nil)
@@ -295,7 +295,7 @@ Type \\`SPC' or \\`y' to overwrite file `%s',
                 t))))
 
 (defun dired-transit--markers (pairs marker-char)
-  "Return an alist of (TO . CHAR), the Dired marks the new files of PAIRS get.
+  "Return an alist of (TO . CHAR): the Dired mark for each new file of PAIRS.
 MARKER-CHAR is as in `dired-create-files'."
   (seq-keep (pcase-lambda (`(,from . ,to))
               (when-let* ((char (cond ((integerp marker-char) marker-char)
@@ -421,7 +421,8 @@ Return the du process."
       (dired-transit-job-dest-bytes job))))
 
 (defun dired-transit--rate (rate seconds bytes)
-  "Return RATE smoothed with BYTES written in SECONDS; nil RATE starts anew."
+  "Return RATE smoothed with BYTES written in SECONDS.
+With RATE nil, return the rate of those BYTES alone."
   (let ((now (/ bytes (float seconds))))
     (if rate
         (+ (* 0.3 now) (* 0.7 rate))
@@ -607,7 +608,7 @@ them touch one device.  A job waits until du reports its size."
     (dired-add-file to (alist-get to (dired-transit-job-markers job) nil nil #'equal))))
 
 (defun dired-transit--revert (job)
-  "Revert the Dired buffers of JOB's destinations as `dired-do-revert-buffer' says."
+  "Revert JOB's destination listings when `dired-do-revert-buffer' asks."
   (dolist (dir (seq-uniq (mapcar (lambda (pair) (dired-transit--parent (cdr pair)))
                                  (dired-transit-job-pairs job))))
     (when (or (eq dired-do-revert-buffer t)
@@ -647,7 +648,7 @@ them touch one device.  A job waits until du reports its size."
         (user-error "No job on this line"))))
 
 (defun dired-transit-pause (job)
-  "Pause JOB when it runs, or let it go on when it is paused."
+  "Pause JOB if it is running, or let it go on if it is paused."
   (interactive (list (dired-transit--job-at-point)) dired-transit-list-mode)
   (let ((process (dired-transit-job-process job)))
     (pcase (dired-transit-job-state job)
@@ -708,7 +709,7 @@ them touch one device.  A job waits until du reports its size."
     (dired-transit--refresh)))
 
 (defun dired-transit-remove (job)
-  "Take JOB out of the queue; cancel it first when it runs."
+  "Take JOB out of the queue; cancel it first if it is running."
   (interactive (list (dired-transit--job-at-point)) dired-transit-list-mode)
   (when (memq (dired-transit-job-state job) '(running paused))
     (user-error "Cancel job %d first" (dired-transit-job-id job)))
@@ -747,7 +748,7 @@ them touch one device.  A job waits until du reports its size."
   (dired-transit--refresh))
 
 (defun dired-transit-visit (job)
-  "Show the first file JOB copies or moves in Dired, at its destination."
+  "Show in Dired the destination of the first file of JOB."
   (interactive (list (dired-transit--job-at-point)) dired-transit-list-mode)
   (let ((to (cdar (dired-transit-job-pairs job))))
     (if (file-exists-p to)
@@ -774,14 +775,14 @@ them touch one device.  A job waits until du reports its size."
       (format "%d:%02d:%02d" (/ seconds 3600) (% (/ seconds 60) 60) (% seconds 60)))))
 
 (defun dired-transit--state-face (state)
-  "Return the face that shows STATE."
+  "Return the face for STATE."
   (pcase state
     ('failed 'dired-transit-failed)
     ((or 'paused 'cancelled) 'dired-transit-paused)
     ('done 'dired-transit-done)))
 
 (defun dired-transit--describe (job)
-  "Return what JOB copies or moves, and where, and its first error."
+  "Return the files of JOB, their destination and the first error."
   (pcase-let* ((pairs (dired-transit-job-pairs job))
                (`(,from . ,to) (car pairs))
                (error (cdar (dired-transit-job-failures job))))
@@ -792,7 +793,7 @@ them touch one device.  A job waits until du reports its size."
             (if error (propertize (concat "  " error) 'face 'dired-transit-failed) ""))))
 
 (defun dired-transit--row (job)
-  "Return the cells of the queue buffer line that shows JOB."
+  "Return the cells of the line for JOB in the queue buffer."
   (pcase-let* ((`(,done . ,total) (dired-transit--progress job))
                (state (dired-transit-job-state job))
                (running (eq state 'running))
@@ -832,7 +833,7 @@ them touch one device.  A job waits until du reports its size."
   "l" #'dired-transit-show-log)
 
 (define-derived-mode dired-transit-list-mode tabulated-list-mode "Transit"
-  "Major mode of the queue of Dired copies and moves."
+  "Major mode of the queue of Dired copy and move jobs."
   (setq tabulated-list-format [("#" 3 nil :right-align t)
                                ("State" 9 nil)
                                ("Op" 4 nil)
@@ -849,7 +850,7 @@ them touch one device.  A job waits until du reports its size."
 
 ;;;###autoload
 (defun dired-transit-list ()
-  "Show the queue of Dired copies and moves."
+  "Show the queue of Dired copy and move jobs."
   (interactive)
   (let ((buffer (get-buffer-create dired-transit--buffer-name)))
     (with-current-buffer buffer
@@ -878,11 +879,11 @@ them touch one device.  A job waits until du reports its size."
                 'local-map (make-mode-line-mouse-map 'mouse-1 #'dired-transit-list))))
 
 (defvar dired-transit--mode-line '(:eval (dired-transit--mode-line-text))
-  "Mode line construct that `dired-transit-mode' adds to `global-mode-string'.")
+  "Mode line construct that `dired-transit-mode' puts in `global-mode-string'.")
 (put 'dired-transit--mode-line 'risky-local-variable t)
 
 (defun dired-transit--update-timer ()
-  "Run the progress timer while a job runs, and stop it after."
+  "Run the progress timer while a job is running, and stop it after."
   (let ((running (seq-some (lambda (job) (eq (dired-transit-job-state job) 'running))
                            dired-transit--jobs)))
     (cond ((and running (not dired-transit--timer))
